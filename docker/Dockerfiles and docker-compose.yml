@@ -1,0 +1,54 @@
+version: "3.8"
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: cricket
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+
+  mongo:
+    image: mongo:6
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+
+  redis:
+    image: redis:7
+    ports:
+      - "6379:6379"
+
+  web:
+    build: .
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - ./:/app
+    environment:
+      - MONGO_URL=mongodb://mongo:27017
+      - CELERY_BROKER=redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mongo
+      - redis
+
+  worker:
+    build: .
+    command: celery -A workers.tasks worker --concurrency=2 -l info
+    volumes:
+      - ./:/app
+    environment:
+      - MONGO_URL=mongodb://mongo:27017
+      - CELERY_BROKER=redis://redis:6379/0
+    depends_on:
+      - mongo
+      - redis
+
+volumes:
+  db-data:
+  mongo-data:
